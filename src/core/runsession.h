@@ -62,6 +62,7 @@ typedef struct {
      * Installed on every agent, including rebuilds; may be NULL. */
     AgcRecomposeFn recompose;
     void *recompose_ud;
+    const char *managed_mcp; /* borrowed CLI namespace, stdio RPC only */
 } AgcModeConfig;
 
 /* AGENTC_MODE_F_SESSION: create/open the session and wire persistence.

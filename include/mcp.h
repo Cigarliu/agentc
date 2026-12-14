@@ -83,6 +83,7 @@ void agentc_mcp_set_context(const char *cwd, bool trusted);
  * `tools` is a pure snapshot of what is connected now. */
 void agentc_mcp_start(const char *cwd, bool trusted);
 void agentc_mcp_pump(void);
+int agentc_mcp_refresh_tools(const char *name);
 /* Append discovered tools to out (max entries). Returns the count appended.
  *
  * Lifetime: the returned AgcTool views (and their name/desc/params strings and

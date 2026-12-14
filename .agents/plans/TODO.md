@@ -10,6 +10,8 @@
 
 ## Closed
 
+- [x] workbench-core — managed stdio selection — [details](workbench-core/TODO.md)
+
 - [x] p5-tool-engine — `5e99ca9` — 2026-10-18 — [record](../archive/2026-q4/plans/p5-tool-engine/TODO.md)
 - [x] p5-axes — `5e99ca9` — 2026-10-18 — [record](../archive/2026-q4/plans/p5-axes/TODO.md)
 - [x] p7 — `5e99ca9` — 2026-10-18 — [record](../archive/2026-q4/plans/p7/TODO.md)

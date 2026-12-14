@@ -533,6 +533,8 @@ AgcTransport agentc_agent_transport(const AgcAgent *a);
  * and strings may be freed as soon as this returns. `ud` and the function
  * pointers are kept as-is (opaque/borrowed). NULL/0 clears the table. */
 void agentc_agent_set_tools(AgcAgent *a, const AgcTool *tools, size_t n);
+/* Borrowed until reconfiguration, recomposition, or agent destruction. */
+const AgcTool *agentc_agent_current_tools(const AgcAgent *a, size_t *count);
 void agentc_agent_set_events(AgcAgent *a, AgcEventFn cb, void *ud);
 /* Clamps to 0..4. A numeric change emits the observe-only
  * `thinking_level_select` point ({level, previous}). */

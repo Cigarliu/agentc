@@ -252,3 +252,52 @@ and `ui_request` (§8). Both are RPC-only; `--mode json` is unchanged.
   transport differs.
 - F64 / binary payloads are out of scope for the JSONL framing; the framed
   profile rejects them `unsupported` (C-D1).
+
+## Managed capabilities v1
+
+The fork's stdio dispatcher advertises `managed_capabilities_v1` in `hello`.
+Its trusted controller owns one process and submits changes between turns. The
+socket service keeps its original contract. These commands never enter the
+model's tool list. The caller checks the reply before submitting the next prompt.
+
+```json
+{"id":1,"type":"get_capabilities"}
+{"id":2,"type":"apply_capabilities","expected_revision":0,"tools":["read"],"system":"Use the supplied reference material.","mode":"compose","skill_roots":["/project/skills"],"skill_count":1,"max_tokens":2048,"auto_compact":true,"reserve":3072,"keep":1024}
+{"id":3,"type":"get_context_usage"}
+{"id":4,"type":"set_active_tools","expected_revision":1,"tools":[]}
+```
+
+- Read commands `get_capabilities`, `list_tools`, `list_skills` and
+  `get_context_usage` return the same projection. Fields include the selected
+  names, current revision, token estimate from the agent, output and compaction
+  settings, and byte counts for tool metadata, explicit prompt and managed
+  Skill index. The selection is distinct from the process-wide registry.
+- One successful change advances the process revision once. Use
+  `expected_revision` to reject stale clients. A rejected selection preserves the
+  prior active table. A server refresh may have already touched a transport.
+  If the server identity or state becomes uncertain, reconnect before running
+  side effects. Configuration cannot roll back an external server.
+- `set_system_prompt`, `set_active_tools`, `update_settings`, `reload_skills`
+  and `refresh_mcp` share the transaction. Omitted values are retained.
+  `tools` is a complete list of names. An empty list disables model tools.
+  Names must be in the launch selection or under an explicitly managed
+  `--managed-mcp NAME` namespace and resolve in the live registry.
+  `refresh` is an existing MCP server name. Set it with the desired tool list
+  to refresh and select in one operation. An external controller can multiplex
+  dynamically added services behind a managed server. This command never
+  launches an arbitrary server supplied by the model.
+- `mode` accepts `default` (native prompt), `replace` (literal),
+  `append` (native prompt, text and managed Skill index) or `compose`
+  (text and only the explicit managed Skill index). Supplying system text
+  alone defaults to replace. Roots hold subdirectories with SKILL.md.
+  Changing the roots, prompt or settings reloads the selected index in compose
+  and append modes. A supplied skill_count must match. Manage only trusted
+  roots. Skill bodies stay on disk until read. Skill membership grants no tools.
+- The controller should handle busy, revision_conflict, invalid_capabilities,
+  inactive_tool and MCP refresh failures, and use fresh state after a restart.
+  Existing history can still contain previous tool outputs or instructions.
+  Selection controls model calls and does not confine shell access.
+
+Run `make release` then `python3 tests/control.py` on Linux. It drives a real
+stdio client, a local model fixture and a real MCP child. Python is only
+required by the development tests.

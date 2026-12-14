@@ -33,6 +33,7 @@
  */
 #include "ext/mcp_int.h"
 #include "base/limits.h"
+#include "wire/tool_args.h"
 #include "config.h"
 #include "core/prompts.h"
 #include "ext.h"
@@ -2480,6 +2481,7 @@ typedef struct {
     /* state machine */
     McpCfg cfg; /* owns command/args/env; name/url/headers point here */
     int state;
+    u64 tool_generation;
     bool ready_once; /* connected at least once: a later timeout aborts sync */
     i64 deadline;    /* ns; connect or per-kind wall-clock deadline */
     u64 pending_id;  /* id of the request currently awaited */
@@ -3582,11 +3584,11 @@ static char *mcp_exec_ent(McpToolEnt *t, const char *args_json, bool *is_error,
     agentc_jsonw_key(&w, "name");
     agentc_jsonw_cstr(&w, t->tool);
     agentc_jsonw_key(&w, "arguments");
-    if (args_json && args_json[0]) {
-        agentc_jsonw_raw(&w, args_json, agentc_strlen(args_json));
-    } else {
-        agentc_jsonw_obj(&w);
-        agentc_jsonw_end(&w);
+    if (!agentc_write_tool_args(&w, args_json)) {
+        agentc_buf_free(&pb);
+        if (is_error)
+            *is_error = true;
+        return agentc_strdup("error: mcp: expected a valid JSON object for tool arguments");
     }
     agentc_jsonw_end(&w);
 
@@ -4557,6 +4559,7 @@ static int mcp_sync_handle_response(McpServer *s, char *resp) {
         break;
     default:
         rc = mcp_sync_commit_tools(s);
+        if (!rc) s->tool_generation++;
         break;
     }
     if (rc != 0) {
@@ -4777,6 +4780,34 @@ static void mcp_server_step(McpServer *s) {
     default:
         return;
     }
+}
+
+/* Explicit stdio RPC barrier. Finish an old sync before starting a new
+ * tools/list, and acknowledge only a newly committed generation. */
+int agentc_mcp_refresh_tools(const char *name) {
+    McpServer *s = mcp_server_by_name(name);
+    if (!s) return -2;
+    i64 end = os_now_ns(OS_CLOCK_MONOTONIC) + 10000000000LL;
+    for (int phase = 0; phase < 2; phase++) {
+        while (s->state != MCP_ST_READY) {
+            if (s->state == MCP_ST_FAILED || os_now_ns(OS_CLOCK_MONOTONIC) >= end)
+                return -110;
+            mcp_server_step(s);
+            if (s->state != MCP_ST_READY) os_poll(NULL, 0, 1);
+        }
+        if (!(s->caps & MCP_CAP_TOOLS)) return -22;
+        if (!phase) {
+            u64 generation = s->tool_generation;
+            mcp_sync_begin(s, MCP_KIND_TOOLS);
+            while (s->tool_generation == generation) {
+                if (s->state == MCP_ST_READY || s->state == MCP_ST_FAILED ||
+                    os_now_ns(OS_CLOCK_MONOTONIC) >= end) return -5;
+                mcp_server_step(s);
+                if (s->tool_generation == generation) os_poll(NULL, 0, 1);
+            }
+        }
+    }
+    return 0;
 }
 
 void agentc_mcp_pump(void) {

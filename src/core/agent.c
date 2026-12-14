@@ -187,6 +187,10 @@ static int agent_run_turn(AgcAgent *a, const char *text, bool background);
  * an MCP/extension registry may free the source strings and array immediately
  * after installing them. Both helpers keep the table consistent on replacement
  * and on free; they are the only writers of a->tools/ntools. */
+const AgcTool *agentc_agent_current_tools(const AgcAgent *a, size_t *count) {
+    *count = a->ntools;
+    return a->tools;
+}
 static void agent_free_tools(AgcAgent *a) {
     if (!a->tools)
         return;

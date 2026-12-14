@@ -16,6 +16,7 @@
 
 #include "core/select.h"
 #include "base/limits.h"
+#include "wire/tool_args.h"
 #include "core/agent_int.h"
 #include "core/events.h"
 #include "core/prompt.h"
@@ -142,10 +143,7 @@ void agentc_mode_msg_json(AgcBuf *b, const AgcMsg *m) {
             agentc_jsonw_key(&w, "name");
             agentc_jsonw_cstr(&w, blk->tool_name ? blk->tool_name : "");
             agentc_jsonw_key(&w, "arguments");
-            if (blk->tool_args && blk->tool_args[0])
-                agentc_jsonw_raw(&w, blk->tool_args, agentc_strlen(blk->tool_args));
-            else
-                agentc_jsonw_raw(&w, "{}", 2);
+            (void)agentc_write_tool_args(&w, blk->tool_args);
         }
         agentc_jsonw_end(&w);
     }
@@ -635,8 +633,7 @@ static void mode_event_common(AgcModeCtx *c, int ev, const void *data) {
         agentc_jsonw_key(&w, "tool_name");
         agentc_jsonw_cstr(&w, e->tool_name ? e->tool_name : "");
         agentc_jsonw_key(&w, "args");
-        agentc_jsonw_raw(&w, e->args_json ? e->args_json : "{}",
-                         e->args_json ? agentc_strlen(e->args_json) : 2);
+        (void)agentc_write_tool_args(&w, e->args_json);
         agentc_jsonw_end(&w);
         break;
     }

@@ -1,4 +1,6 @@
-# agentc
+# AgentC Core
+
+This fork tracks agentc with an additive headless stdio control surface. The CLI and binary keep the name `agentc`. See [managed capabilities](.agents/docs/60-rpc.md#managed-capabilities-v1) and [the runnable integration test](tests/control.py). The core has no UI, browser, VM or application dependency.
 
 A minimal, extensible coding agent in **freestanding C23** — zero libc, static
 binaries, direct platform networking, vendored mbedTLS, and a versioned C ABI for C

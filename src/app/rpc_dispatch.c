@@ -82,6 +82,10 @@ const char *agentc_rpc_code_for(const char *error) {
         return "missing_command";
     if (agentc_streq(error, "prompt: missing text"))
         return "missing_text";
+    if (agentc_streq(error, "revision conflict")) return "revision_conflict";
+    if (agentc_streq(error, "MCP refresh failed")) return "refresh_failed";
+    if (agentc_streq(error, "inactive tool")) return "inactive_tool";
+    if (agentc_streq(error, "invalid capabilities")) return "invalid_capabilities";
     if (agentc_streq(error, "prompt_template: missing name"))
         return "missing_name";
     if (agentc_streq(error, "prompt_template: unknown template"))
@@ -92,7 +96,7 @@ const char *agentc_rpc_code_for(const char *error) {
         return "missing_field";
     if (agentc_streq(error, "set_model: unknown provider"))
         return "unknown_provider";
-    if (agentc_streq(error, "busy: record too large"))
+    if (agentc_streq(error, "busy: record too large") || agentc_streq(error, "busy: turn in progress"))
         return "busy";
     if (agentc_streq(error, "busy: pending queue full"))
         return "busy";
@@ -221,6 +225,8 @@ static const char *const rpc_commands[] = {
     "get_settings",
     "set_setting",
     "reset_setting",
+    "get_capabilities", "apply_capabilities", "list_tools", "list_skills", "reload_skills",
+    "set_system_prompt", "get_context_usage", "refresh_mcp", "set_active_tools", "update_settings",
 };
 #define RPC_COMMAND_COUNT (sizeof rpc_commands / sizeof rpc_commands[0])
 
@@ -421,13 +427,16 @@ static void rpc_hello(AgcRpc *r, const AgcJson *req) {
     agentc_jsonw_i64(&w, AGENTC_RPC_VERSION);
     agentc_jsonw_key(&w, "commands");
     agentc_jsonw_arr(&w);
-    for (size_t i = 0; i < RPC_COMMAND_COUNT; i++)
+    for (size_t i = 0; i < RPC_COMMAND_COUNT; i++) {
+        if (!r->control && agentc_streq(rpc_commands[i], "get_capabilities")) break;
         agentc_jsonw_cstr(&w, rpc_commands[i]);
+    }
     agentc_jsonw_end(&w);
     agentc_jsonw_key(&w, "capabilities");
     agentc_jsonw_arr(&w);
     for (size_t i = 0; i < sizeof caps / sizeof caps[0]; i++)
         agentc_jsonw_cstr(&w, caps[i]);
+    if (r->control) agentc_jsonw_cstr(&w, "managed_capabilities_v1");
     agentc_jsonw_end(&w);
     agentc_jsonw_end(&w);
     rpc_response(r, req, true, (const char *)d.p, d.len, NULL);
@@ -1175,6 +1184,10 @@ bool agentc_rpc_dispatch(AgcRpc *r, const char *line, size_t n, bool acked) {
     r->cur_cmd = cmd;
     if (!cmd) {
         rpc_response(r, req, false, NULL, 0, "missing command");
+        agentc_json_arena_free(ja);
+        return true;
+    }
+    if (r->control && agentc_control_dispatch(r, req, cmd)) {
         agentc_json_arena_free(ja);
         return true;
     }

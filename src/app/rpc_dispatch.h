@@ -40,7 +40,12 @@ typedef struct AgcRpc {
      * id. The default (NULL) preserves the --mode rpc switch-in-place behavior. */
     int (*session_new)(void *ud, const char *spec, char out_id[64]);
     void *session_new_ud;
+    struct AgcControl *control; /* owned by the stdio front end */
 } AgcRpc;
+
+void agentc_control_open(AgcRpc *r);
+void agentc_control_close(AgcRpc *r);
+bool agentc_control_dispatch(AgcRpc *r, const AgcJson *req, const char *cmd);
 
 void agentc_rpc_set_sink(AgcRpc *r, AgcRpcSink sink, void *ud);
 bool agentc_rpc_running(const AgcRpc *r);

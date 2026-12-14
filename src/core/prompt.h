@@ -42,6 +42,8 @@ size_t agentc_resource_theme_roots(const char *const **out);
 size_t agentc_skills_load_extra(const char *cwd, bool trusted, const char *const *extra_roots,
                                 size_t nextra, AgcSkill **out, size_t max);
 
+size_t agentc_skills_from_roots(const char *const *roots, size_t n, AgcSkill **out, size_t max);
+
 /* Prompt/template name gate: [a-z0-9._:-]{1,64}. Shared by the prompt
  * registry (core/prompts.c) and the file-template loader (core/resources.c). */
 bool agentc_prompt_name_valid(const char *name);

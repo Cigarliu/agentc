@@ -456,13 +456,13 @@ static void sort_skills(AgcSkill *a, size_t n) {
     }
 }
 
-size_t agentc_skills_load_extra(const char *cwd, bool trusted, const char *const *extra_roots,
+static size_t load_skills(bool use_home, const char *cwd, bool trusted, const char *const *extra_roots,
                                 size_t nextra, AgcSkill **out, size_t max) {
     if (out)
         *out = NULL;
     AgcVec v = {0};
     char cfg[PATH_MAX_];
-    if (agentc_config_home(cfg, sizeof cfg)) {
+    if (use_home && agentc_config_home(cfg, sizeof cfg)) {
         char dir[PATH_MAX_];
         if (agentc_path_join(dir, sizeof dir, cfg, "skills"))
             scan_skills(&v, dir, 0);
@@ -502,6 +502,15 @@ size_t agentc_skills_load_extra(const char *cwd, bool trusted, const char *const
     if (out)
         *out = arr;
     return n;
+}
+
+size_t agentc_skills_load_extra(const char *cwd, bool trusted, const char *const *extra_roots,
+                                size_t nextra, AgcSkill **out, size_t max) {
+    return load_skills(true, cwd, trusted, extra_roots, nextra, out, max);
+}
+
+size_t agentc_skills_from_roots(const char *const *roots, size_t n, AgcSkill **out, size_t max) {
+    return load_skills(false, NULL, false, roots, n, out, max);
 }
 
 size_t agentc_skills_load(const char *cwd, bool trusted, AgcSkill **out, size_t max) {

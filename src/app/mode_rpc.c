@@ -259,6 +259,7 @@ int agentc_mode_rpc_run(AgcModeCtx *c) {
      * previous owners (the TUI's sink, if any) are restored on the way out. */
     AgcRpcUiSaved ui_saved;
     agentc_rpc_ui_install(&r.rpc, &ui_saved);
+    agentc_control_open(&r.rpc);
     agentc_mode_write_session_header(&r.rpc.base);
 
     char *line = NULL;
@@ -275,6 +276,7 @@ int agentc_mode_rpc_run(AgcModeCtx *c) {
         agentc_free(((RpcPending *)r.pending.p)[i].line);
     agentc_vec_free(&r.pending);
     agentc_buf_free(&r.inbuf);
+    agentc_control_close(&r.rpc);
     agentc_rpc_ui_restore(&ui_saved);
     r.rpc.base.mcfg = c->mcfg; /* the mutable copy is stack-local */
     *c = r.rpc.base;

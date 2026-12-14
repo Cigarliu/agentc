@@ -81,7 +81,11 @@ static const char USAGE_TAIL[] =
     "      --base-url U        override the API base URL\n"
     "      --system S          override the system prompt\n"
     "      --thinking LEVEL    off|low|medium|high (default medium)\n"
+    "      --compact-reserve N  tokens reserved for prompts and output (default 16384)\n"
+    "      --compact-keep N     recent tokens to keep (default 20000)\n"
+    "      --no-auto-compact    keep manual compaction only\n"
     "      --max-tokens N      maximum output tokens\n"
+    "      --managed-mcp NAME  permit RPC selection within this MCP namespace\n"
     "      --tools a,b         enable only the listed tools (builtin, extension or MCP)\n"
     "      --set ext.key=VAL   override an extension setting (repeatable)\n"
     "      --list-settings     print declared extension settings and exit\n"
@@ -407,8 +411,11 @@ int agentc_main(int argc, char **argv) {
     const char *session_flag = NULL;
     const char *session_dir_flag = NULL;
     const char *mode_flag = NULL;
+    const char *managed_mcp = NULL;
     int thinking_flag = 0;
     i64 max_tokens_flag = 0;
+    u32 reserve_tokens = 16384, keep_tokens = 20000;
+    bool auto_compact = true;
     bool thinking_set = false, max_tokens_set = false;
     bool dump_wire = false, insecure = false, no_tools = false, no_mcp = false;
     bool print_mode = false;
@@ -585,6 +592,22 @@ int agentc_main(int argc, char **argv) {
                 return 2;
             }
             thinking_set = true;
+        } else if (agentc_streq(a, "--no-auto-compact")) {
+            auto_compact = false;
+        } else if (agentc_streq(a, "--compact-reserve") || agentc_streq(a, "--compact-keep")) {
+            const char *v = need_arg(argc, argv, &i, a);
+            if (!v)
+                return 2;
+            bool ok = false;
+            i64 n = agentc_parse_i64(v, agentc_strlen(v), &ok);
+            if (!ok || n <= 0 || n > UINT32_MAX) {
+                agentc_logf(3, "invalid %s value: %s", a, v);
+                return 2;
+            }
+            if (agentc_streq(a, "--compact-reserve"))
+                reserve_tokens = (u32)n;
+            else
+                keep_tokens = (u32)n;
         } else if (agentc_streq(a, "--max-tokens")) {
             const char *v = need_arg(argc, argv, &i, a);
             if (!v)
@@ -635,6 +658,13 @@ int agentc_main(int argc, char **argv) {
             record_file = need_arg(argc, argv, &i, a);
             if (!record_file)
                 return 2;
+        } else if (agentc_streq(a, "--managed-mcp")) {
+            managed_mcp = need_arg(argc, argv, &i, a);
+            if (!managed_mcp || !*managed_mcp || agentc_strlen(managed_mcp) > 48)
+                return 2;
+            for (const char *p = managed_mcp; *p; p++)
+                if (!((*p >= 'a' && *p <= 'z') || (*p >= '0' && *p <= '9')))
+                    return 2;
         } else if (agentc_streq(a, "--tools")) {
             tools_flag = need_arg(argc, argv, &i, a);
             if (!tools_flag)
@@ -1066,14 +1096,15 @@ int agentc_main(int argc, char **argv) {
     mcfg.max_tokens = max_tokens;
     mcfg.max_attempts = cfg->max_attempts;
     mcfg.insecure = insecure;
-    mcfg.auto_compact = true;
-    mcfg.compact_reserve = 16384;
-    mcfg.compact_keep = 20000;
+    mcfg.auto_compact = auto_compact;
+    mcfg.compact_reserve = reserve_tokens;
+    mcfg.compact_keep = keep_tokens;
     mcfg.session = so;
     mcfg.session_spec = session_flag;
     mcfg.continue_last = cont || resume;
     mcfg.recompose = agentc_policy_recompose;
     mcfg.recompose_ud = &rctx;
+    mcfg.managed_mcp = no_tools ? NULL : managed_mcp;
 
     agentc_net_init();
     int src = agentc_mode_setup(&mc, &mcfg, &mio, AGENTC_MODE_F_SESSION | AGENTC_MODE_F_ABORT);
