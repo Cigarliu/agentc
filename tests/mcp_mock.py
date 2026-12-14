@@ -184,12 +184,16 @@ def fail_tool():
 
 
 def bigschema_tool():
-    # Deliberately larger than AGENTC_LIMIT_MCP_SCHEMA_BYTES (2048): the client
-    # must substitute a valid fallback, never embed a half-cut schema.
+    # Exercise a nested parameter after more than 2 KiB of schema text.
     return {
         "name": "bigschema",
-        "description": "oversized inputSchema",
-        "inputSchema": {"type": "object", "pad": "x" * 3000},
+        "description": "large inputSchema",
+        "inputSchema": {
+            "type": "object",
+            "description": "x" * 3072,
+            "properties": {"value": {"type": "integer"}},
+            "required": ["value"],
+        },
     }
 
 

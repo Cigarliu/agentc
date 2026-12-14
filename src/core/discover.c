@@ -139,6 +139,12 @@ static bool json_array_has_str(const AgcJson *arr, const char *want) {
     return false;
 }
 
+/* Reject invalid token counts before narrowing them to registry fields. */
+static u32 token_limit(const AgcJson *obj, const char *key) {
+    i64 n = agentc_json_get_int(obj, key, 0);
+    return n > 0 && n <= UINT32_MAX ? (u32)n : 0;
+}
+
 static size_t parse_openai(const char *provider, const AgcJson *root, AgcDiscovered *out,
                            size_t max) {
     const AgcJson *data = agentc_json_get(root, "data");
@@ -165,14 +171,16 @@ static size_t parse_openai(const char *provider, const AgcJson *root, AgcDiscove
         /* some compatible gateways expose extras in an OpenAI-ish shape */
         const AgcJson *top = agentc_json_get(m, "top_provider");
         const AgcJson *arch = agentc_json_get(m, "architecture");
-        u32 ctx = (u32)agentc_json_get_int(m, "context_window", 0);
+        u32 ctx = token_limit(m, "context_window");
         if (!ctx)
-            ctx = (u32)agentc_json_get_int(m, "context_length", 0);
+            ctx = token_limit(m, "context_length");
         if (!ctx)
-            ctx = (u32)agentc_json_get_int(top, "context_length", 0);
-        u32 mx = (u32)agentc_json_get_int(m, "max_output_tokens", 0);
+            ctx = token_limit(top, "context_length");
+        if (!ctx)
+            ctx = token_limit(m, "max_model_len"); /* vLLM, including the prompt */
+        u32 mx = token_limit(m, "max_output_tokens");
         if (!mx)
-            mx = (u32)agentc_json_get_int(top, "max_completion_tokens", 0);
+            mx = token_limit(top, "max_completion_tokens");
         d->ctx_window = ctx;
         d->max_tokens = mx;
         /* Image input: an explicit "vision" wins; otherwise read the gateway's

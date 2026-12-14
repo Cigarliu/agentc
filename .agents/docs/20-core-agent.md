@@ -572,7 +572,9 @@ a user has:
 - Responses parse into `AgcDiscovered` and merge into the runtime registry;
   discovered rows are flagged dynamic and can be dropped without touching the
   compiled catalog. The OpenAI-shaped parser also reads gateway metadata:
-  `context_length`/`top_provider.context_length`,
+  context window precedence is `context_window`, `context_length`,
+  `top_provider.context_length`, then vLLM's `max_model_len`.
+  Invalid token counts are ignored. Output limits remain separate. Other fields include
   `top_provider.max_completion_tokens`, `architecture.input_modalities` (or the
   input half of `architecture.modality`), and a `reasoning`/`include_reasoning`
   entry in `supported_parameters`; an explicit `vision` wins over the

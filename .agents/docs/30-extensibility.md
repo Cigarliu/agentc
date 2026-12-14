@@ -179,7 +179,9 @@ Retired entries that a snapshot or transcript may still reference live in a
 frozen pile capped at `MCP_FROZEN_CAP` (256); a handed-out entry's slot is never
 freed or reused, and a full pile fails the server with a clear log instead of
 recycling. An `inputSchema` copy is capped at `AGENTC_LIMIT_MCP_SCHEMA_BYTES`
-(2048).
+(64 KiB per tool). A larger schema skips that tool with a warning, leaving
+other tools on the page available. A non-object still gets the minimal
+object fallback.
 
 ---
 

@@ -64,9 +64,9 @@ safety.mcp.line-cap=1
 safety.mcp.line-cap-newline=1
 safety.mcp.line-cap-read=1
 safety.mcp.line-burst=1
-warn: mcp: inputSchema for big invalid or over 2048 bytes; using fallback
+warn: mcp: ignoring tool big: inputSchema exceeds 65536 bytes
 safety.mcp.schema-cap=1
-warn: mcp: inputSchema for bad invalid or over 2048 bytes; using fallback
+warn: mcp: inputSchema for bad is not an object; using fallback
 safety.mcp.schema-nonobj=1
 tools.parse=1
 tools.name=1

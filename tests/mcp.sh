@@ -78,7 +78,7 @@ check expose_bigschema 1
 check expose_badjsonschema 1
 check expose_trigger 1
 check echo_readonly 1
-check schema_fallback_big 1
+check schema_preserved_big 1
 check schema_fallback_bad 1
 check echo_result 1
 check echo_structured 1

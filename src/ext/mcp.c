@@ -954,6 +954,15 @@ static int tool_elem_cb(void *ud, JSpan v) {
                     (unsigned long long)nlen, (int)MCP_MAX_TOOL_NAME);
         return 0;
     }
+    JSpan sc;
+    bool has_schema = j_find(v.p, v.end, "inputSchema", &sc);
+    size_t slen = has_schema ? (size_t)(sc.end - sc.p) : 0;
+    if (slen > AGENTC_LIMIT_MCP_SCHEMA_BYTES) {
+        /* Never publish an unconstrained tool in place of an oversized schema. */
+        agentc_logf(2, "mcp: ignoring tool %s: inputSchema exceeds %d bytes", name,
+                    (int)AGENTC_LIMIT_MCP_SCHEMA_BYTES);
+        return 0;
+    }
     McpParsedTool pt;
     agentc_memset(&pt, 0, sizeof pt);
     pt.name = agentc_strdup(name);
@@ -980,21 +989,12 @@ static int tool_elem_cb(void *ud, JSpan v) {
      * envelope. */
     bool open_world = ann_obj && agentc_json_get_bool(ann, "openWorldHint", false);
     pt.flags = agentc_mcp_flags_from_hints(read_only, destructive, open_world);
-    JSpan sc;
-    if (j_find(v.p, v.end, "inputSchema", &sc)) {
-        size_t slen = (size_t)(sc.end - sc.p);
-        bool valid = false;
-        if (slen > 0 && slen <= AGENTC_LIMIT_MCP_SCHEMA_BYTES) {
-            AgcJson *js = agentc_json_parse_in(ctx->a, sc.p, slen);
-            valid = js && agentc_json_type(js) == AGENTC_JSON_OBJ;
-        }
-        if (valid) {
+    if (has_schema) {
+        /* The complete tool has already been parsed. Keep its raw object span. */
+        if (slen && *sc.p == '{') {
             pt.schema = agentc_strdup_len(sc.p, slen);
         } else {
-            /* Providers embed params_json verbatim, so never hand them JSON cut
-             * mid-token or a non-object: substitute a minimal valid schema. */
-            agentc_logf(2, "mcp: inputSchema for %s invalid or over %d bytes; using fallback",
-                        pt.name, (int)AGENTC_LIMIT_MCP_SCHEMA_BYTES);
+            agentc_logf(2, "mcp: inputSchema for %s is not an object; using fallback", pt.name);
             pt.schema = agentc_strdup("{\"type\":\"object\"}");
         }
     }

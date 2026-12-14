@@ -24,7 +24,7 @@
 /* --- MCP (ext/mcp.c) ---------------------------------------------------- */
 #define AGENTC_LIMIT_MCP_LINE_BYTES (1u << 20) /* mcp.c stdio line cap */
 #define AGENTC_LIMIT_MCP_BODY_BYTES (8u << 20) /* mcp.c HTTP response body cap */
-#define AGENTC_LIMIT_MCP_SCHEMA_BYTES 2048     /* mcp.c inputSchema copy cap */
+#define AGENTC_LIMIT_MCP_SCHEMA_BYTES (64u << 10) /* mcp.c per-tool inputSchema cap */
 #define AGENTC_LIMIT_MCP_PAGES 100             /* mcp.c MCP_MAX_PAGES */
 /* MCP prompts: the live prompt table (per server and total), the
  * remote-name/description/argument shapes, the text returned by prompts/get

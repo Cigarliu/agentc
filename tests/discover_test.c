@@ -394,6 +394,30 @@ int agentc_main(int argc, char **argv) {
         agentc_discover_free(m, n);
     }
 
+    /* vLLM reports a total context window separately from the output limit. */
+    {
+        const char *body =
+            "{\"data\":["
+            "{\"id\":\"local\",\"max_model_len\":524288,\"max_output_tokens\":4096},"
+            "{\"id\":\"both\",\"context_length\":65536,\"max_model_len\":131072},"
+            "{\"id\":\"negative\",\"max_model_len\":-1},"
+            "{\"id\":\"overflow\",\"max_model_len\":4294967297},"
+            "{\"id\":\"fallback\",\"context_window\":-1,\"max_model_len\":32768}"
+            "]}";
+        const char *path = "build/discover.home/vllm.mock";
+        check("vllm_mock", mock_write_json(path, "api.test", body) == 0 &&
+                               agentc_mock_load(path) == 0);
+        AgcDiscovered *m = NULL;
+        char err[128] = "";
+        size_t n = agentc_discover_models("openai", "http://api.test/v1", NULL, &m, 16, 3000,
+                                          err, sizeof err);
+        check("vllm_window", n == 5 && m[0].ctx_window == 524288 && m[0].max_tokens == 4096);
+        check("vllm_precedence", n == 5 && m[1].ctx_window == 65536 && m[1].max_tokens == 0);
+        check("vllm_bounds", n == 5 && !m[2].ctx_window && !m[3].ctx_window &&
+                                 m[4].ctx_window == 32768);
+        agentc_discover_free(m, n);
+    }
+
     /* OpenRouter shape: pricing (USD per token strings) must populate the
      * registered model's rates. The parse path is exercised with no network. */
     {

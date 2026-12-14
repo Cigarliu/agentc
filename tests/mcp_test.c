@@ -517,19 +517,27 @@ static void test_line_cap(void) {
     agentc_buf_free(&bbuf);
     agentc_buf_free(&burst);
 
-    /* an oversized inputSchema must never be cut mid-JSON: fall back to a
-     * minimal valid object rather than embedding a truncated document */
+    /* Preserve the exact limit. One byte over must not weaken the schema or
+     * suppress the next tool on the same page. */
     AgcBuf tools = {0};
-    agentc_buf_cstr(&tools, "{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"tools\":["
-                            "{\"name\":\"big\",\"inputSchema\":{\"pad\":\"");
-    for (size_t i = 0; i < AGENTC_LIMIT_MCP_SCHEMA_BYTES + 64; i++)
-        agentc_buf_byte(&tools, 'x');
-    agentc_buf_cstr(&tools, "\"}}]}}\n");
+    agentc_buf_cstr(&tools, "{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"tools\":[");
+    for (size_t i = 0; i < 2; i++) {
+        agentc_buf_cstr(&tools, i ? "{\"name\":\"big\"," : "{\"name\":\"exact\",");
+        agentc_buf_cstr(&tools, "\"inputSchema\":");
+        size_t start = tools.len;
+        agentc_buf_cstr(&tools, "{\"type\":\"object\",\"description\":\"");
+        while (tools.len - start + 2 < AGENTC_LIMIT_MCP_SCHEMA_BYTES + i)
+            agentc_buf_byte(&tools, 'x');
+        agentc_buf_cstr(&tools, "\"}},");
+    }
+    agentc_buf_cstr(&tools, "{\"name\":\"next\",\"inputSchema\":{}}]}}\n");
     AgcVec tv = {0};
     rc = agentc_mcp_parse_tools((const char *)tools.p, tools.len, &tv, NULL);
-    McpParsedTool *t = tv.len == 1 ? &((McpParsedTool *)tv.p)[0] : NULL;
-    check("safety.mcp.schema-cap",
-          rc == 0 && t && t->schema && agentc_streq(t->schema, "{\"type\":\"object\"}"));
+    McpParsedTool *t = (McpParsedTool *)tv.p;
+    check("safety.mcp.schema-cap", rc == 0 && tv.len == 2 && agentc_streq(t[0].name, "exact") &&
+                                       t[0].schema &&
+                                       agentc_strlen(t[0].schema) == AGENTC_LIMIT_MCP_SCHEMA_BYTES &&
+                                       agentc_streq(t[1].name, "next"));
     agentc_mcp_parsed_free(&tv);
     agentc_buf_free(&tools);
 
@@ -2442,7 +2450,10 @@ static int live_main(void) {
     lcheck("expose_badjsonschema", bad != NULL);
     lcheck("expose_trigger", trig != NULL);
     lcheck("echo_readonly", echo && (echo->flags & AGENTC_TOOL_READONLY));
-    lcheck("schema_fallback_big", big && agentc_streq(big->params_json, "{\"type\":\"object\"}"));
+    lcheck("schema_preserved_big", big && big->params_json &&
+                                       agentc_strlen(big->params_json) > 3072 &&
+                                       agentc_str_str(big->params_json, "\"integer\"") &&
+                                       agentc_str_str(big->params_json, "\"required\""));
     lcheck("schema_fallback_bad", bad && agentc_streq(bad->params_json, "{\"type\":\"object\"}"));
 
     if (echo) {
