@@ -29,6 +29,7 @@ retry_msgs=1
 retry_final_text=1
 retry_drop_rc=1
 retry_drop_attempts=1
+mixed_deltas=1
 retry_reset_rc=1
 retry_reset_requests=1
 retry_reset_event=1

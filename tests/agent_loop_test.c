@@ -605,6 +605,29 @@ static const char reply_drop_after_text[] =
     "data: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":"
     "\"text_delta\",\"text\":\"partial\"}}\n\n";
 
+/* A provider event may grow the previous block AND create more blocks. */
+static void test_mixed_deltas(void) {
+    Replay r = {0};
+    r.n = 1;
+    r.bodies[0] =
+        "data: {\"choices\":[{\"delta\":{\"content\":\"A\"}}]}\n\n"
+        "data: {\"choices\":[{\"delta\":{\"content\":\"B\",\"reasoning_content\":\"1\"}}]}\n\n"
+        "data: {\"choices\":[{\"delta\":{\"reasoning\":\"2\",\"content\":\"C\"}}]}\n\n"
+        "data: {\"choices\":[{\"delta\":{\"content\":\"C\"},\"finish_reason\":\"stop\"}]}\n\n"
+        "data: [DONE]\n\n";
+    AgcAgent *a = agentc_agent_new(agentc_prov_openai(), "test");
+    agentc_agent_set_transport(a, (AgcTransport){replay_request, &r, NULL});
+    agentc_agent_test_no_backoff(a);
+    Trace tr = {0};
+    agentc_agent_set_events(a, collector, &tr);
+    int rc = agentc_agent_submit(a, "go");
+    check("mixed_deltas", rc == 0 && buf_has(&tr.tr, "msg_start\ntext:A\ntext:B\nthink:1\n"
+                                                     "text:C\nthink:2\ntext:C\nmsg_end:"));
+    agentc_buf_free(&tr.tr);
+    agentc_buf_free(&r.last_body);
+    agentc_agent_free(a);
+}
+
 static void test_retry_reset(void) {
     Replay r;
     agentc_memset(&r, 0, sizeof r);
@@ -4334,6 +4357,7 @@ int agentc_main(int argc, char **argv) {
     test_tool_result_nul();
     test_retry_429();
     test_retry_dropped();
+    test_mixed_deltas();
     test_retry_reset();
     test_http_error();
     test_abort();

@@ -2373,15 +2373,6 @@ static const AgcTool *find_tool(const AgcAgent *a, const char *name) {
     return NULL;
 }
 
-static size_t last_toolcall_args_len(const AgcMsg *m) {
-    for (size_t i = m->nblocks; i > 0; i--) {
-        const AgcBlock *b = &m->blocks[i - 1];
-        if (b->type == AGENTC_BLK_TOOLCALL)
-            return b->tool_args ? agentc_strlen(b->tool_args) : 0;
-    }
-    return 0;
-}
-
 /* True when the attempt wrote anything a front end has already rendered: text,
  * reasoning or tool-call arguments. A retry after that must emit
  * AGENTC_EV_MSG_RESET so those deltas are discarded, not appended to. */
@@ -2748,6 +2739,8 @@ typedef struct {
     const char *model;       /* effective model id */
     AgcStreamState *st;
     AgcSse sse;
+    size_t *sent; /* payload bytes emitted per block, scoped to this attempt */
+    size_t sent_cap;
     bool failed;
 } SseCtx;
 
@@ -2800,30 +2793,34 @@ static int on_sse_event(void *ud, const AgcSseEvent *ev) {
         agentc_buf_free(&p);
     }
 
-    size_t nb = m->nblocks;
-    size_t last_text = nb ? m->blocks[nb - 1].text_len : 0;
-    size_t last_args = last_toolcall_args_len(m);
-
     if (c->prov->map_sse(c->st, ev) != 0)
         c->failed = true;
 
-    if (m->nblocks > nb) {
-        AgcBlock *b = &m->blocks[m->nblocks - 1];
-        if (b->type == AGENTC_BLK_TEXT || b->type == AGENTC_BLK_THINK)
-            emit_text(a, b, b->text, b->text_len);
-        else if (b->type == AGENTC_BLK_TOOLCALL && b->tool_args)
-            emit(a, AGENTC_EV_TOOL_ARGS_DELTA,
-                 &(AgcTextDelta){b->tool_args, agentc_strlen(b->tool_args)});
-    } else if (nb > 0) {
-        AgcBlock *b = &m->blocks[nb - 1];
-        if (b->text_len > last_text && (b->type == AGENTC_BLK_TEXT || b->type == AGENTC_BLK_THINK))
-            emit_text(a, b, b->text + last_text, b->text_len - last_text);
-        if (b->type == AGENTC_BLK_TOOLCALL && b->tool_args) {
-            size_t now = agentc_strlen(b->tool_args);
-            if (now > last_args)
-                emit(a, AGENTC_EV_TOOL_ARGS_DELTA,
-                     &(AgcTextDelta){b->tool_args + last_args, now - last_args});
-        }
+    /* An event can extend existing indexed blocks and append several more.
+     * Keep offsets, not pointers: mapping may reallocate both blocks and data. */
+    if (m->nblocks > c->sent_cap) {
+        size_t cap = m->nblocks * 2;
+        c->sent = agentc_realloc(c->sent, cap * sizeof *c->sent);
+        agentc_memset(c->sent + c->sent_cap, 0, (cap - c->sent_cap) * sizeof *c->sent);
+        c->sent_cap = cap;
+    }
+    for (size_t i = 0; i < m->nblocks; i++) {
+        const AgcBlock *b = &m->blocks[i];
+        bool args = b->type == AGENTC_BLK_TOOLCALL;
+        if (!args && b->type != AGENTC_BLK_TEXT && b->type != AGENTC_BLK_THINK)
+            continue;
+        const char *p = args ? b->tool_args : b->text;
+        if (!p)
+            continue;
+        size_t len = args ? agentc_strlen(p) : b->text_len;
+        size_t from = c->sent[i];
+        if (len <= from)
+            continue;
+        c->sent[i] = len;
+        if (args)
+            emit(a, AGENTC_EV_TOOL_ARGS_DELTA, &(AgcTextDelta){p + from, len - from});
+        else
+            emit_text(a, b, p + from, len - from);
     }
     return 0;
 }
@@ -3081,6 +3078,7 @@ static int request_stream(AgcAgent *a, const AgcProvider *prov, const char *mode
     if (trc == 0)
         agentc_sse_finish(&ctx.sse, on_sse_event, &ctx);
     agentc_sse_free(&ctx.sse);
+    agentc_free(ctx.sent);
     agentc_free(headers);
     agentc_buf_free(&body_owned);
     agentc_buf_free(&req);
